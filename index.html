@@ -141,7 +141,135 @@ async function translate(text,lang,signal){const key=lang+'\u0000'+text;if(cache
 function updateInput(){const n=source.value.length;$('count').textContent=n.toLocaleString()+' / 2,000';$('clear').disabled=!n;$('translateNow').disabled=!n;$('copySource').disabled=!n;$('speakSource').disabled=!n||!('speechSynthesis'in window);}
 function schedule(immediate=false){clearTimeout(debounce);controller?.abort();const id=++generation;updateInput();$('retry').hidden=true;const text=source.value.trim();if(!text){setStatus('Live translation on');for(const lang of LANGS)setCard(lang.code,'empty','—');return;}for(const lang of LANGS){const cached=cache.get(lang.code+'\u0000'+text);if(cached)setCard(lang.code,'done',cached.text,cached.provider);else setCard(lang.code,'busy','Translating…');}setStatus('Updating translations…','busy');if(composing)return;debounce=setTimeout(()=>run(text,id),immediate?0:DELAY);}
 async function run(text,id){if(id!==generation)return;controller=new AbortController();const signal=controller.signal;let success=0;await Promise.all(LANGS.map(async lang=>{try{const result=await translate(text,lang.code,signal);if(id!==generation||signal.aborted)return;setCard(lang.code,'done',result.text,result.provider);success++;}catch(e){if(id!==generation||signal.aborted)return;setCard(lang.code,'error','Google-powered translation unavailable. Please retry.');}}));if(id!==generation||signal.aborted)return;if(success===LANGS.length)setStatus('All translations updated');else{setStatus(success?`${success} of ${LANGS.length} translated`:'Translation unavailable','error');$('retry').hidden=false;}}
-source.addEventListener('input',()=>schedule());source.addEventListener('compositionstart',()=>{composing=true;});source.addEventListener('compositionend',()=>{composing=false;schedule();});$('clear').onclick=()=>{source.value='';schedule();source.focus();};$('copySource').onclick=()=>copy(source.value);$('speakSource').onclick=()=>speak(source.value,'tr-TR');$('retry').onclick=()=>{cooldown.clear();schedule(true);};$('translateNow').onclick=()=>{cooldown.clear();schedule(true);};$('example').onclick=()=>{source.value='Bugün hava çok güzel. Arkadaşlarımla okula gidiyorum.';schedule(true);source.focus();};$('paste').onclick=async()=>{try{source.value=(await navigator.clipboard.readText()).slice(0,2000);schedule();source.focus();}catch{source.focus();toast('Use Ctrl+V or long-press to paste');}};
+// Original Turkish classroom practice sentences. Shuffle without repetition.
+const CLASSROOM_EXAMPLES = [
+  "Bugün hava çok güzel. Arkadaşlarımla okula gidiyorum.",
+  "Günaydın arkadaşlar, bugün yeni bir konu öğreneceğiz.",
+  "Herkese merhaba, dersimize hoş geldiniz.",
+  "Lütfen kitaplarınızı açın ve beni dikkatlice dinleyin.",
+  "Bugün Türkçe konuşma pratiği yapacağız.",
+  "Anlamadığınız bir kelime olursa bana sorabilirsiniz.",
+  "Lütfen tahtadaki cümleleri defterinize yazın.",
+  "Bu sorunun cevabını kim biliyor?",
+  "Sırayla konuşalım ve birbirimizi dinleyelim.",
+  "Lütfen biraz daha yavaş konuşun.",
+  "Bu kelimeyi hep birlikte tekrar edelim.",
+  "Önce metni okuyun, sonra soruları cevaplayın.",
+  "Yanınızdaki arkadaşınızla bu konuyu tartışın.",
+  "Şimdi iki kişilik gruplar hâlinde çalışacağız.",
+  "Cümleyi kendi kelimelerinizle anlatmaya çalışın.",
+  "Bu kelimenin anlamını bağlamdan tahmin edebilir misiniz?",
+  "Lütfen boşlukları uygun kelimelerle doldurun.",
+  "Bu cümlede hangi zaman eki kullanılmıştır?",
+  "Şimdi bu fiille yeni bir cümle kuralım.",
+  "Herkes sırayla kendini tanıtsın.",
+  "Dün neler yaptığınızı üç cümleyle anlatın.",
+  "Hafta sonu için planlarınız nelerdir?",
+  "Gelecek hafta yapacağınız işleri anlatın.",
+  "Lütfen arkadaşınıza üç soru sorun.",
+  "Bu iki cümle arasındaki fark nedir?",
+  "Bu kelimenin zıt anlamlısını bulabilir misiniz?",
+  "Cümledeki hatayı bulup düzeltelim.",
+  "Şimdi dinleme etkinliğine geçiyoruz.",
+  "Metni bir kez daha dikkatlice dinleyin.",
+  "Cevaplarınızı arkadaşınızın cevaplarıyla karşılaştırın.",
+  "Ödevlerinizi yarına kadar tamamlamayı unutmayın.",
+  "Bugünkü dersin sonunda kısa bir tekrar yapacağız.",
+  "Ders başlamadan önce telefonlarınızı sessize alın.",
+  "Bir sorunuz varsa elinizi kaldırabilirsiniz.",
+  "Lütfen herkes kendi fikrini özgürce ifade etsin.",
+  "Başka bir örnek verebilir misiniz?",
+  "Bu konuda ne düşünüyorsunuz?",
+  "Fikrinizi bir örnekle açıklayın.",
+  "Bu metnin ana fikri nedir?",
+  "Okuduğunuz hikâyeyi kısaca özetleyin.",
+  "Kendi ülkenizdeki bir geleneği bize anlatın.",
+  "Ülkenizde insanlar birbirlerini nasıl selamlar?",
+  "Türkiye'de yaşadığınız ilk günü hatırlıyor musunuz?",
+  "Yeni bir şehirde adres sormak için hangi ifadeleri kullanırsınız?",
+  "Markete gittiğinizde ihtiyacınız olan şeyleri nasıl istersiniz?",
+  "Bir arkadaşınızı hafta sonu kahve içmeye davet edin.",
+  "En sevdiğiniz yemeği ve nasıl yapıldığını anlatın.",
+  "Bir doktordan nasıl randevu alırsınız?",
+  "Otobüs durağına nasıl gidebileceğimizi açıklayın.",
+  "Bugün günlük hayatta kullanabileceğiniz ifadeler öğreneceğiz.",
+  "Her gün birkaç yeni kelime öğrenmek çok faydalıdır.",
+  "Hata yapmaktan korkmayın, çünkü hatalar öğrenmenin bir parçasıdır.",
+  "Bir dili öğrenmenin en iyi yollarından biri onu düzenli olarak kullanmaktır.",
+  "Kendinize güvenin ve konuşmaktan çekinmeyin.",
+  "Bugün öğrendiğiniz kelimeleri gerçek hayatta kullanmaya çalışın.",
+  "Küçük adımlar zamanla büyük başarılar getirir.",
+  "Öğrenmek zaman ister, bu yüzden sabırlı olun.",
+  "Bir şeyi anlamadığınızda soru sormak çok önemlidir.",
+  "Her öğrencinin öğrenme hızı farklı olabilir.",
+  "Başarınızı başkalarıyla değil, kendi ilerlemenizle karşılaştırın.",
+  "Düzenli çalışmak, sınavdan önce çok çalışmaktan daha etkilidir.",
+  "Yeni bir dil öğrenmek, yeni insanlarla tanışmak için bir fırsattır.",
+  "Birbirimizin kültürlerine saygı gösterelim.",
+  "Farklı düşüncelerimizi paylaşarak birbirimizden öğrenebiliriz.",
+  "Arkadaşınıza yardım ederken siz de konuyu tekrar etmiş olursunuz.",
+  "Zorlandığınız konuları not edin, birlikte tekrar edelim.",
+  "Bugünkü çabanız için hepinize teşekkür ederim.",
+  "Sınavda soruları dikkatlice okuyun ve zamanınızı iyi kullanın.",
+  "Sınav sonucunuz ne olursa olsun, öğrenmeye devam edin.",
+  "Kendinizi ifade etmek için mükemmel bir Türkçe konuşmanız gerekmez.",
+  "Önce basit cümleler kurun, sonra daha uzun cümleler kurmaya çalışın.",
+  "Kelime öğrenirken sadece anlamını değil, kullanımını da öğrenin.",
+  "Bir kelimeyi hatırlamak için onunla birkaç farklı cümle kurun.",
+  "Türkçe altyazılı videolar izlemek dinleme becerinizi geliştirebilir.",
+  "Her gün kısa bir metin okumayı alışkanlık hâline getirin.",
+  "Anlamını bilmediğiniz her kelime için hemen sözlüğe bakmayın.",
+  "Bugün öğrendiğiniz konuyu evde kendi kendinize tekrar edin.",
+  "Arkadaşlarınızla Türkçe konuşmak için fırsatlar yaratın.",
+  "Başarılı olmak için hedeflerinizi belirleyin ve düzenli çalışın.",
+  "Önemli olan her gün biraz daha ilerlemektir.",
+  "Bugünkü konuyla ilgili neler öğrendiğinizi söyleyebilir misiniz?",
+  "Bu konuda başka bir açıklamaya ihtiyacınız var mı?",
+  "Herkes hazırsa bir sonraki etkinliğe geçelim.",
+  "Beş dakika ara verelim, sonra derse devam edelim.",
+  "Lütfen sınıfa zamanında gelmeye özen gösterin.",
+  "Ödevinizi yaparken önce örnekleri dikkatlice inceleyin.",
+  "Cevabınızı yazmadan önce sorunun ne istediğini düşünün.",
+  "Bu cümleyi geçmiş zamanda yeniden yazın.",
+  "Bu cümleyi olumsuz hâle getirelim.",
+  "Şimdi bu ifadeyi bir soru cümlesine dönüştürün.",
+  "Kelimeleri doğru sıraya koyarak anlamlı bir cümle oluşturun.",
+  "Bu konuda kısa bir diyalog hazırlayın ve sınıfta canlandırın.",
+  "Resme bakarak gördüğünüz şeyleri tarif edin.",
+  "Bu metne uygun bir başlık bulalım.",
+  "Bir arkadaşınızın fikrine katılmıyorsanız nedenini nazikçe açıklayın.",
+  "Lütfen konuşurken birbirinizin sözünü kesmeyin.",
+  "Birlikte çalışırken görevleri adil bir şekilde paylaşın.",
+  "Bugün kendinizi Türkçe ifade etme konusunda nasıldınız?",
+  "Bu hafta öğrendiğiniz en yararlı ifade hangisiydi?",
+  "Bir sonraki dersimizde bu konuyu daha ayrıntılı inceleyeceğiz.",
+  "Dersimiz burada sona eriyor, yarın görüşmek üzere.",
+  "Hepinize iyi çalışmalar ve güzel bir gün diliyorum.",
+  "Türkçe öğrenirken öğrendiğiniz her yeni ifade size yeni bir kapı açar.",
+  "Sınıfta herkesin konuşma fırsatı bulması önemlidir.",
+  "Bugün kendinize gerçekçi bir öğrenme hedefi belirleyin.",
+  "Bir konuda emin değilseniz düşünmek için biraz zaman ayırın.",
+  "Lütfen cümleyi yüksek sesle okuyun ve telaffuzunuza dikkat edin.",
+  "Bu soruya farklı bir şekilde cevap vermek mümkün mü?",
+  "Öğrendiğiniz bilgileri günlük hayatınızla ilişkilendirmeye çalışın.",
+  "Unutmayın, düzenli pratik yaptıkça konuşmak daha kolay hâle gelir."
+];
+const EXAMPLE_KEY='lingo-classroom-examples-v1';
+let exampleState={remaining:[],last:-1};
+try{const saved=JSON.parse(localStorage.getItem(EXAMPLE_KEY)||'null');if(saved&&Array.isArray(saved.remaining)&&new Set(saved.remaining).size===saved.remaining.length&&saved.remaining.every(i=>Number.isInteger(i)&&i>=0&&i<CLASSROOM_EXAMPLES.length)&&Number.isInteger(saved.last)&&saved.last>=-1&&saved.last<CLASSROOM_EXAMPLES.length){exampleState=saved;}}catch{}
+function nextClassroomExample(){
+ if(!exampleState.remaining.length){
+  exampleState.remaining=CLASSROOM_EXAMPLES.map((_,i)=>i);
+  for(let i=exampleState.remaining.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[exampleState.remaining[i],exampleState.remaining[j]]=[exampleState.remaining[j],exampleState.remaining[i]];}
+  const end=exampleState.remaining.length-1;
+  if(end>0&&exampleState.remaining[end]===exampleState.last){[exampleState.remaining[0],exampleState.remaining[end]]=[exampleState.remaining[end],exampleState.remaining[0]];}
+ }
+ exampleState.last=exampleState.remaining.pop();
+ try{localStorage.setItem(EXAMPLE_KEY,JSON.stringify(exampleState));}catch{}
+ return CLASSROOM_EXAMPLES[exampleState.last];
+}
+
+source.addEventListener('input',()=>schedule());source.addEventListener('compositionstart',()=>{composing=true;});source.addEventListener('compositionend',()=>{composing=false;schedule();});$('clear').onclick=()=>{source.value='';schedule();source.focus();};$('copySource').onclick=()=>copy(source.value);$('speakSource').onclick=()=>speak(source.value,'tr-TR');$('retry').onclick=()=>{cooldown.clear();schedule(true);};$('translateNow').onclick=()=>{cooldown.clear();schedule(true);};$('example').onclick=()=>{source.value=nextClassroomExample();schedule(true);source.focus();};$('paste').onclick=async()=>{try{source.value=(await navigator.clipboard.readText()).slice(0,2000);schedule();source.focus();}catch{source.focus();toast('Use Ctrl+V or long-press to paste');}};
 function layout(mode){$('results').classList.toggle('rows',mode==='rows');$('cards').setAttribute('aria-pressed',String(mode==='cards'));$('rows').setAttribute('aria-pressed',String(mode==='rows'));try{localStorage.setItem('lingo-horizontal-layout',mode);}catch{}}
 $('cards').onclick=()=>layout('cards');$('rows').onclick=()=>layout('rows');try{layout(localStorage.getItem('lingo-horizontal-layout')==='rows'?'rows':'cards');}catch{layout('cards');}function screenLayout(mode){const classic=mode==='classic';$('workspaceShell').dataset.screen=classic?'classic':'horizontal';$('horizontalScreen').setAttribute('aria-pressed',String(!classic));$('classicScreen').setAttribute('aria-pressed',String(classic));try{localStorage.setItem('lingo-screen-layout',classic?'classic':'horizontal');}catch{}}
 $('horizontalScreen').onclick=()=>screenLayout('horizontal');$('classicScreen').onclick=()=>screenLayout('classic');try{screenLayout(localStorage.getItem('lingo-screen-layout')==='classic'?'classic':'horizontal');}catch{screenLayout('horizontal');}updateInput();
